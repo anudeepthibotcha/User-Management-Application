@@ -1,11 +1,11 @@
 # User Management Web Application
 
-A full-stack web application developed using Python, Flask,
-HTML, CSS, SQLite, and Werkzeug.
+A full-stack web application built using Python, Flask, HTML,
+CSS, SQLite, and Werkzeug.
 
-Task 4 extends the Task 3 application with Role-Based Access
-Control (RBAC), an administrator dashboard, and REST API
-integration.
+The project includes account authentication, role-based access
+control, an administrator dashboard, CRUD operations, and REST APIs.
+Task 5 prepares the application for production deployment.
 
 ## 1. Project Overview
 
@@ -45,31 +45,48 @@ JSON responses.
 
 No additional web framework is introduced.
 
-## 3. Project Folder Structure
+## 3. Features
+
+- Account registration and login
+- Password hashing with Werkzeug
+- Flask session management
+- Admin and Normal User roles
+- Administrator dashboard
+- Create, Read, Update, and Delete operations
+- Role-protected web routes
+- JSON REST API endpoints
+- Server-side input validation
+- Environment-based application configuration
+- Production WSGI server using Gunicorn
+- Cloud deployment readiness
+- SQLite database storage
+
+## 4. Project Folder Structure
 
 User Management App/
+├── app.py
+├── set_admin.py
+├── requirements.txt
+├── Procfile
+├── .python-version
+├── .gitignore
+├── README.md
 │
-├── app.py                           # Flask app: config, DB helpers, auth decorators, web routes, REST API
-├── set_admin.py                     # Command-line script to assign the admin / user role to an account
-├── requirements.txt                 # Python dependencies (Flask, Werkzeug)
-├── README.md                        # Project documentation
-├── database.db                      # SQLite database (created automatically by init_db())
-├── database_backup_before_task4.db  # Backup taken before the Task 4 (RBAC) migration
-│
-├── templates/                       # Jinja2 HTML templates
-│   ├── register.html                # Account registration form
-│   ├── login.html                   # Login form
-│   ├── dashboard.html               # Registered Users table (admin: add / edit / delete, user: read-only)
-│   ├── edit_user.html               # Update form for a user record (admin only)
-│   ├── admin_dashboard.html         # Admin panel: statistics and registered accounts
-│   └── index.html                   # Not rendered by any route in app.py
+├── templates/
+│   ├── register.html
+│   ├── login.html
+│   ├── dashboard.html
+│   ├── edit_user.html
+│   └── admin_dashboard.html
 │
 ├── static/
-│   └── style.css                    # Shared styling for all pages
+│   └── style.css
 │
-├── venv/                            # Local virtual environment (not committed)
-├── __pycache__/                     # Python bytecode cache (auto-generated)
-└── .git/                            # Git repository data
+└── screenshots/
+    ├── home.png
+    ├── login.png
+    └── dashboard.png
+
 ## Project Workflow Flowchart
 
 The following flowchart illustrates the overall workflow, from opening the application to registration, authentication, role-based access, database operations, and logout.

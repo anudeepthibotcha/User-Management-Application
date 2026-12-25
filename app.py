@@ -17,7 +17,6 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-
 # ---------------------------------------------------------
 # 1. APPLICATION CONFIGURATION
 # ---------------------------------------------------------
@@ -25,17 +24,48 @@ from werkzeug.security import check_password_hash, generate_password_hash
 app = Flask(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
-DATABASE = Path(os.environ.get("DATABASE_PATH", BASE_DIR / "database.db"))
 
+# Secret key must be supplied through an environment variable.
+SECRET_KEY = os.environ.get("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY environment variable is missing. "
+        "Set it before starting the application."
+    )
+
+# Database path:
+# Local development: project_folder/database.db
+# Production with Render disk: /var/data/database.db
+database_setting = Path(
+    os.environ.get("DATABASE_PATH", "database.db")
+).expanduser()
+
+if database_setting.is_absolute():
+    DATABASE = database_setting
+else:
+    DATABASE = BASE_DIR / database_setting
+
+# Create the database directory if it does not exist.
+DATABASE.parent.mkdir(parents=True, exist_ok=True)
+
+
+# Production-safe Flask configuration.
 app.config.update(
-    SECRET_KEY=os.environ.get(
-        "SECRET_KEY",
-        "dev-only-change-this-secret-key",
-    ),
+    SECRET_KEY=SECRET_KEY,
+    DEBUG=False,
+    TESTING=False,
+
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
+
+    SESSION_COOKIE_SECURE=(
+        os.environ.get("COOKIE_SECURE", "0").lower()
+        in {"1", "true", "yes"}
+    ),
 )
+
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -104,6 +134,86 @@ def init_db():
     finally:
         connection.close()
 
+# ---------------------------------------------------------
+# 3. INITIAL ADMINISTRATOR SETUP FOR DEPLOYMENT
+# ---------------------------------------------------------
+
+def bootstrap_admin_from_environment():
+    """
+    Create the initial administrator when deployment starts
+    with a new, empty database.
+
+    Existing accounts are never silently promoted.
+    """
+
+    username = os.environ.get(
+        "INITIAL_ADMIN_USERNAME", ""
+    ).strip()
+
+    password = os.environ.get(
+        "INITIAL_ADMIN_PASSWORD", ""
+    )
+
+    # Bootstrap is optional for local development.
+    if not username and not password:
+        return
+
+    if not username or not password:
+        raise RuntimeError(
+            "Both INITIAL_ADMIN_USERNAME and "
+            "INITIAL_ADMIN_PASSWORD must be configured."
+        )
+
+    if len(username) > 50:
+        raise RuntimeError(
+            "Initial administrator username must be "
+            "50 characters or fewer."
+        )
+
+    if len(password) < 8:
+        raise RuntimeError(
+            "Initial administrator password must contain "
+            "at least 8 characters."
+        )
+
+    connection = get_db_connection()
+
+    try:
+        password_hash = generate_password_hash(password)
+
+        # INSERT OR IGNORE avoids duplicate account creation
+        # if the bootstrap function runs more than once.
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO accounts
+                (username, password_hash, role)
+            VALUES (?, ?, 'admin')
+            """,
+            (username, password_hash),
+        )
+
+        connection.commit()
+
+        account = connection.execute(
+            """
+            SELECT id, username, role
+            FROM accounts
+            WHERE username = ?
+            """,
+            (username,),
+        ).fetchone()
+
+        # Do not silently promote an existing normal user.
+        if account is None or account["role"] != "admin":
+            raise RuntimeError(
+                "The configured initial administrator username "
+                "already belongs to a non-admin account. "
+                "Choose another username or promote the account "
+                "through the trusted local admin utility."
+            )
+
+    finally:
+        connection.close()
 
 # ---------------------------------------------------------
 # 3. ACCOUNT AND ROLE HELPERS
@@ -338,6 +448,16 @@ def home():
 
     return redirect(url_for("login"))
 
+# ---------------------------------------------------------
+# DEPLOYMENT HEALTH CHECK
+# ---------------------------------------------------------
+
+@app.route("/health", methods=["GET"])
+def health_check():
+    return jsonify({
+        "status": "ok",
+        "application": "User Management System",
+    }), 200
 
 # Account registration
 @app.route("/register", methods=["GET", "POST"])
@@ -873,12 +993,19 @@ def logout():
 
 
 # ---------------------------------------------------------
-# 16. INITIALIZE DATABASE AND START APPLICATION
+# INITIALIZE DATABASE AND DEPLOYMENT ADMIN
 # ---------------------------------------------------------
 
-# This also migrates existing Task 2/Task 3 databases.
+# Create tables and migrate older Task 2/Task 3 databases.
 init_db()
 
+# Create the first administrator when deployment variables exist.
+bootstrap_admin_from_environment()
+
+
+# ---------------------------------------------------------
+# LOCAL DEVELOPMENT SERVER
+# ---------------------------------------------------------
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
